@@ -1,0 +1,471 @@
+---
+const { id } = Astro.params;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Collaborative Editor - {id}</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: 'Inter', system-ui, sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      .container {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+        padding: 16px;
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      }
+      .users {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .user-badge {
+        padding: 6px 12px;
+        border-radius: 16px;
+        font-size: 14px;
+        font-weight: 500;
+        color: white;
+      }
+      .status {
+        font-size: 14px;
+        color: #64748b;
+      }
+      .status.connected {
+        color: #10b981;
+      }
+      .editor-wrapper {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        padding: 24px;
+      }
+      #editor {
+        width: 100%;
+        min-height: 500px;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 16px;
+        font-family: 'Monaco', 'Courier New', monospace;
+        font-size: 16px;
+        line-height: 1.6;
+        resize: vertical;
+      }
+      #editor:focus {
+        outline: none;
+        border-color: #3b82f6;
+      }
+      .cursors {
+        position: relative;
+      }
+      .cursor {
+        position: absolute;
+        width: 2px;
+        height: 20px;
+        pointer-events: none;
+        transition: all 0.1s ease;
+      }
+      .cursor-label {
+        position: absolute;
+        top: -24px;
+        left: -4px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        color: white;
+        white-space: nowrap;
+      }
+      .version-btn {
+        padding: 10px 20px;
+        background: #3b82f6;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.2s;
+      }
+      .version-btn:hover {
+        background: #2563eb;
+      }
+      .modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 1000;
+        align-items: center;
+        justify-content: center;
+      }
+      .modal.open {
+        display: flex;
+      }
+      .modal-content {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        max-width: 600px;
+        width: 90%;
+        max-height: 80vh;
+        overflow-y: auto;
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+      }
+      .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .modal-header h2 {
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .close-btn {
+        background: none;
+        border: none;
+        font-size: 24px;
+        cursor: pointer;
+        color: #64748b;
+        padding: 0;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px;
+      }
+      .close-btn:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+      }
+      .version-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .version-item {
+        padding: 16px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .version-item:hover {
+        border-color: #3b82f6;
+        background: #f8fafc;
+      }
+      .version-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .version-time {
+        font-size: 14px;
+        color: #64748b;
+      }
+      .version-user {
+        font-size: 12px;
+        padding: 4px 8px;
+        background: #f1f5f9;
+        border-radius: 4px;
+        color: #475569;
+      }
+      .version-preview {
+        font-size: 13px;
+        color: #475569;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-family: 'Monaco', 'Courier New', monospace;
+      }
+      .empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: #64748b;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <div>
+          <h1>Document: {id}</h1>
+          <div id="status" class="status">Connecting...</div>
+        </div>
+        <div style="display: flex; gap: 16px; align-items: center;">
+          <button id="versionBtn" class="version-btn">View Versions</button>
+          <div class="users" id="users"></div>
+        </div>
+      </div>
+
+      <div class="editor-wrapper">
+        <textarea id="editor" placeholder="Start typing..."></textarea>
+      </div>
+    </div>
+
+    <div id="versionModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>Version History</h2>
+          <button id="closeModal" class="close-btn">&times;</button>
+        </div>
+        <div id="versionList" class="version-list"></div>
+      </div>
+    </div>
+
+    <script define:vars={{ documentId: id }}>
+      const editor = document.getElementById('editor')
+      const status = document.getElementById('status')
+      const usersContainer = document.getElementById('users')
+
+      // Generate random user info
+      const userId = Math.random().toString(36).substring(7)
+      const colors = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6']
+      const userColor = colors[Math.floor(Math.random() * colors.length)]
+      const userName = `User ${userId.substring(0, 4)}`
+
+      let ws = null
+      let users = new Map()
+      let isRemoteUpdate = false
+      let versions = []
+
+      function connect() {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+        ws = new WebSocket(`${protocol}//${window.location.host}/api/doc/${documentId}`)
+
+        ws.onopen = () => {
+          status.textContent = 'Connected'
+          status.classList.add('connected')
+
+          // Send init message
+          ws.send(JSON.stringify({
+            type: 'init',
+            userId,
+            userName,
+            color: userColor,
+          }))
+        }
+
+        ws.onmessage = (event) => {
+          const data = JSON.parse(event.data)
+
+          switch (data.type) {
+            case 'init': {
+              // Set initial content
+              isRemoteUpdate = true
+              editor.value = data.content
+              lastValue = data.content
+              isRemoteUpdate = false
+
+              // Update users list
+              data.users.forEach((user) => {
+                if (user.userId !== userId) {
+                  users.set(user.userId, user)
+                }
+              })
+              updateUsersList()
+              break
+            }
+
+            case 'change': {
+              // Apply remote changes
+              if (data.userId !== userId) {
+                isRemoteUpdate = true
+                const { from, to, insert } = data.changes
+                const before = editor.value.slice(0, from)
+                const after = editor.value.slice(to)
+                editor.value = before + insert + after
+                lastValue = editor.value
+                isRemoteUpdate = false
+              }
+              break
+            }
+
+            case 'user-join': {
+              users.set(data.userId, {
+                userId: data.userId,
+                userName: data.userName,
+                color: data.color,
+              })
+              updateUsersList()
+              break
+            }
+
+            case 'user-leave': {
+              users.delete(data.userId)
+              updateUsersList()
+              break
+            }
+
+            case 'cursor': {
+              // Handle cursor updates from other users
+              console.log('Cursor update:', data)
+              break
+            }
+
+            case 'versions': {
+              // Received version history
+              versions = data.versions || []
+              displayVersions()
+              break
+            }
+          }
+        }
+
+        ws.onclose = () => {
+          status.textContent = 'Disconnected'
+          status.classList.remove('connected')
+          setTimeout(connect, 2000)
+        }
+
+        ws.onerror = (error) => {
+          console.error('WebSocket error:', error)
+        }
+      }
+
+      function updateUsersList() {
+        usersContainer.innerHTML = ''
+        users.forEach((user) => {
+          const badge = document.createElement('div')
+          badge.className = 'user-badge'
+          badge.style.backgroundColor = user.color
+          badge.textContent = user.userName
+          usersContainer.appendChild(badge)
+        })
+      }
+
+      // Track changes
+      let lastValue = ''
+      editor.addEventListener('input', () => {
+        if (isRemoteUpdate || !ws || ws.readyState !== WebSocket.OPEN) {
+          return
+        }
+
+        const newValue = editor.value
+        const cursorPos = editor.selectionStart
+
+        // Simple diff: find where the change occurred
+        let from = 0
+        while (from < lastValue.length && from < newValue.length && lastValue[from] === newValue[from]) {
+          from++
+        }
+
+        let lastEnd = lastValue.length
+        let newEnd = newValue.length
+        while (lastEnd > from && newEnd > from && lastValue[lastEnd - 1] === newValue[newEnd - 1]) {
+          lastEnd--
+          newEnd--
+        }
+
+        const insert = newValue.slice(from, newEnd)
+
+        // Send change
+        ws.send(JSON.stringify({
+          type: 'change',
+          changes: { from, to: lastEnd, insert },
+        }))
+
+        lastValue = newValue
+      })
+
+      // Track cursor position
+      editor.addEventListener('selectionchange', () => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'cursor',
+            position: editor.selectionStart,
+          }))
+        }
+      })
+
+      // Version modal handling
+      const versionBtn = document.getElementById('versionBtn')
+      const versionModal = document.getElementById('versionModal')
+      const closeModal = document.getElementById('closeModal')
+      const versionList = document.getElementById('versionList')
+
+      versionBtn.addEventListener('click', () => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'get-versions' }))
+          versionModal.classList.add('open')
+        }
+      })
+
+      closeModal.addEventListener('click', () => {
+        versionModal.classList.remove('open')
+      })
+
+      versionModal.addEventListener('click', (e) => {
+        if (e.target === versionModal) {
+          versionModal.classList.remove('open')
+        }
+      })
+
+      function displayVersions() {
+        if (versions.length === 0) {
+          versionList.innerHTML = '<div class="empty-state">No versions yet</div>'
+          return
+        }
+
+        versionList.innerHTML = versions
+          .map((version, index) => {
+            const date = new Date(version.timestamp)
+            const timeStr = date.toLocaleString()
+            const preview = version.content.substring(0, 100).replace(/\n/g, ' ')
+            const userInfo = version.userName ? `by ${version.userName}` : ''
+
+            return `
+              <div class="version-item" data-index="${index}">
+                <div class="version-meta">
+                  <div class="version-time">${timeStr}</div>
+                  ${userInfo ? `<div class="version-user">${userInfo}</div>` : ''}
+                </div>
+                <div class="version-preview">${preview || '(empty)'}</div>
+              </div>
+            `
+          })
+          .reverse()
+          .join('')
+
+        // Add click handlers to version items
+        document.querySelectorAll('.version-item').forEach((item) => {
+          item.addEventListener('click', () => {
+            const index = parseInt(item.dataset.index)
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({
+                type: 'restore-version',
+                versionIndex: index
+              }))
+              versionModal.classList.remove('open')
+            }
+          })
+        })
+      }
+
+      connect()
+    </script>
+  </body>
+</html>
